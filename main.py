@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, Form
+from fastapi import FastAPI, Depends, Form, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from fastapi_login import LoginManager
@@ -8,31 +8,71 @@ from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from passlib.context import CryptContext
 import uvicorn
 
+# ---------- 基础 ----------
 app = FastAPI()
+SECRET   = "change-me"
+manager  = LoginManager(SECRET, token_url="/login", default_expiry=30*60)
+pwd_ctx  = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
+# ---------- 数据库（同步 SQLite） ----------
+engine = create_engine("sqlite:///./sync_demo.db", echo=False)
+Base   = declarative_base()
 
-SECRET = "change-me"                      # 放环境变量
-manager = LoginManager(SECRET, token_url="/login", use_cookie=True, default_expiry=7 * 24 * 60 * 60)
+class User(Base):
+    __tablename__ = "users"
+    id   = Column(Integer, primary_key=True, index=True)
+    name = Column(String(32), unique=True, index=True)
+    hash = Column(String(128))
 
-# 1. 假用户库
-users = {"alice": {"password": "123456"}}
+Base.metadata.create_all(bind=engine)   # 同步建表
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
+def get_db() -> Session:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+# ---------- 用户加载 ----------
 @manager.user_loader()
-def load_user(username: str):
-    return users.get(username)
+def load_user(username: str, db: Session = Depends(get_db)):
+    return db.query(User).filter(User.name == username).first()
 
-# 2. 登录 → 自动发 **长期** token（默认 7 天，可改）
+# ---------- 注册 ----------
+
+class RegisterForm(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/register")
+def register(data: RegisterForm, db: Session = Depends(get_db)):
+    if load_user(data.username, db):
+        raise HTTPException(400, "用户名已存在")
+    db.add(User(name=data.username, hash=pwd_ctx.hash(data.password)))
+    db.commit()
+    return {"msg": "注册成功", "username": username}
+
+# ---------- 登录 ----------
+class LoginForm(BaseModel):
+    username: str
+    password: str
+    
+
+
+
 @app.post("/login")
-def login(data: OAuth2PasswordRequestForm = Depends()):
-    user = load_user(data.username)
-    if not user or data.password != user["password"]:
-        raise manager.not_authenticated_exception
-    token = manager.create_access_token(data={"sub": data.username})
+def login(data: LoginForm, db: Session = Depends(get_db)):
+    user = load_user(data.username, db)
+    if not user or not pwd_ctx.verify(data.password, user.hash):
+        raise HTTPException(401, "账号或密码错误")
+    token = manager.create_access_token(data={"sub": username})
     return {"access_token": token, "token_type": "bearer"}
 
-# 3. 保护路由
+# ---------- 受保护路由 ----------
 @app.get("/me", dependencies=[Depends(manager)])
-def me(user=Depends(manager)):
-    return {"uid": user, "msg": "已登录"}      
+def me(username: str = Depends(manager)):
+    return {"uid": username, "msg": "已登录"}   
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=8000)
