@@ -1,0 +1,15 @@
+[project]
+name = "spword-test"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.120.0",
+    "fastapi-login>=1.10.3",
+    "passlib[bcrypt]>=1.7.4",
+    "python-multipart>=0.0.20",
+    "slowapi>=0.1.9",
+    "sqlalchemy>=2.0.44",
+    "uvicorn>=0.38.0",
+]
