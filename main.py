@@ -7,6 +7,7 @@ from sqlalchemy import create_engine, Column, String, Integer
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from passlib.context import CryptContext
 from datetime import timedelta
+from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 # ---------- 基础 ----------
@@ -14,7 +15,13 @@ app = FastAPI()
 SECRET   = "change-me"
 manager  = LoginManager(SECRET, token_url="/login", default_expiry=timedelta(minutes=60*24*7))
 pwd_ctx  = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],      # * 表示允许任何来源；生产换成具体域名
+    allow_credentials=True,
+    allow_methods=["*"],      # 允许所有 HTTP 方法
+    allow_headers=["*"],      # 允许所有请求头
+)
 # ---------- 数据库（同步 SQLite） ----------
 engine = create_engine("sqlite:///./sync_demo.db", echo=False)
 Base   = declarative_base()

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>FastAPI 最小前端</title>
+  <style>
+    body { font-family: Arial; margin: 40px; }
+    input { margin: 5px 0; padding: 5px; width: 200px; }
+    button { margin: 5px 0; padding: 6px 12px; }
+    pre { background: #f4f4f4; padding: 10px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h2>注册 / 登录</h2>
+  <input id="user" placeholder="用户名">
+  <input id="pwd"  placeholder="密码" type="password">
+  <br>
+  <button onclick="register()">Register</button>
+  <button onclick="login()">Login</button>
+
+  <h2>受保护接口</h2>
+  <button onclick="getMe()">Get /me</button>
+  <pre id="result"></pre>
+
+<script>
+  const BASE = 'http://192.168.1.8:8090';
+
+  async function request(url, body) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams(body)
+    });
+    return res.json();
+  }
+
+  async function register() {
+    const res = await request(BASE + '/register', {username: user.value, password: pwd.value});
+    localStorage.setItem('token', res.access_token || '');
+    result.textContent = JSON.stringify(res, null, 2);
+  }
+
+  async function login() {
+    const res = await request(BASE + '/login', {username: user.value, password: pwd.value});
+    localStorage.setItem('token', res.access_token);
+    result.textContent = JSON.stringify(res, null, 2);
+  }
+
+  async function getMe() {
+    const token = localStorage.getItem('token');
+    if (!token) return alert('请先登录');
+    const res = await fetch(BASE + '/me', {
+      headers: {Authorization: 'Bearer ' + token}
+    });
+    const data = await res.json();
+    result.textContent = JSON.stringify(data, null, 2);
+  }
+</script>
+</body>
+</html>
